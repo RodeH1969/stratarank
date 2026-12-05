@@ -245,16 +245,3 @@ create table if not exists strata_settings (
 );
 
 alter table strata_drill_sponsor add column if not exists website_url text;
-
--- Crystal Springs CTS — staff-only daily sitcom lead-in + quiz.
--- Login is a one-time 6-digit code emailed to an @sskb.com.au address.
--- Only a hash of the code is stored; it expires after 10 minutes and dies
--- after 5 wrong tries.
-create table if not exists strata_crystal_codes (
-  email text primary key,
-  code_hash text not null,
-  expires_at timestamptz not null,
-  attempts int not null default 0,
-  sent_at timestamptz not null default now()
-);
-alter table strata_crystal_codes enable row level security;

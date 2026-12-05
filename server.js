@@ -1357,114 +1357,66 @@ app.patch('/api/admin/drill/:id/logo', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Crystal Springs CTS — staff-only. Login = one-time code emailed (from the
-// Gmail account in GMAIL_USER / GMAIL_APP_PASSWORD) to an @sskb.com.au address,
-// then a signed 30-day cookie. Set CRYSTAL_SECRET (any long random string).
-// Every /api/crystal/* route except the login pair uses requireCrystal.
+// Crystal Springs CTS — staff-only. One shared password (CRYSTAL_PASSWORD, set
+// in Render) plus the person's name, then a signed 30-day cookie. Changing the
+// password signs everyone out. Every /api/crystal/* route except login uses
+// requireCrystal.
 // ---------------------------------------------------------------------------
 const crypto = require('crypto');
-const CRYSTAL_DOMAIN = '@sskb.com.au';
-const CRYSTAL_SECRET = process.env.CRYSTAL_SECRET || '';
+const CRYSTAL_PASSWORD = process.env.CRYSTAL_PASSWORD || '';
 const CRYSTAL_COOKIE = 'crystal';
 const CRYSTAL_DAYS = 30;
 
 function crystalSign(v) {
-  return crypto.createHmac('sha256', CRYSTAL_SECRET).update(v).digest('base64url');
-}
-function crystalHash(email, code) {
-  return crypto.createHmac('sha256', CRYSTAL_SECRET).update(email + ':' + code).digest('hex');
+  return crypto.createHmac('sha256', 'crystal:' + CRYSTAL_PASSWORD).update(v).digest('base64url');
 }
 function crystalReadCookie(req) {
   const m = /(?:^|;\s*)crystal=([^;]+)/.exec(req.headers.cookie || '');
-  if (!m || !CRYSTAL_SECRET) return null;
+  if (!m || !CRYSTAL_PASSWORD) return null;
   const [payload, sig] = decodeURIComponent(m[1]).split('.');
   if (!payload || !sig) return null;
   const good = crystalSign(payload);
   if (sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
   let p;
   try { p = JSON.parse(Buffer.from(payload, 'base64url').toString()); } catch { return null; }
-  if (!p.e || !p.x || p.x < Date.now() || !p.e.endsWith(CRYSTAL_DOMAIN)) return null;
-  return { email: p.e };
-}
-function crystalName(email) {
-  return email.split('@')[0].split(/[._-]+/).filter(Boolean)
-    .map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+  if (!p.n || !p.x || p.x < Date.now()) return null;
+  return { name: p.n };
 }
 function requireCrystal(req, res, next) {
   const u = crystalReadCookie(req);
   if (!u) return res.status(401).json({ error: 'Not signed in.' });
-  req.crystalUser = { email: u.email, name: crystalName(u.email) };
+  req.crystalUser = { name: u.name };
   next();
 }
+const crystalTries = new Map(); // ip -> [timestamps]; 8 tries per 10 minutes
 
 app.get('/crystal', (req, res) => res.sendFile(path.join(__dirname, 'public', 'crystal.html')));
 
-app.post('/api/crystal/request-code', async (req, res) => {
-  const email = String((req.body && req.body.email) || '').trim().toLowerCase();
-  if (!CRYSTAL_SECRET || !process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
-    return res.status(500).json({ error: 'Sign-in is not set up yet.' });
+app.post('/api/crystal/login', (req, res) => {
+  if (!CRYSTAL_PASSWORD) return res.status(500).json({ error: 'Sign-in is not set up yet.' });
+  const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?';
+  const now = Date.now();
+  const tries = (crystalTries.get(ip) || []).filter(t => now - t < 600000);
+  if (tries.length >= 8) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.' });
+  const name = String((req.body && req.body.name) || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+  const password = String((req.body && req.body.password) || '');
+  if (!name) return res.status(400).json({ error: 'Pop your name in.' });
+  const a = crypto.createHash('sha256').update(password).digest();
+  const b = crypto.createHash('sha256').update(CRYSTAL_PASSWORD).digest();
+  if (!crypto.timingSafeEqual(a, b)) {
+    tries.push(now); crystalTries.set(ip, tries);
+    return res.status(401).json({ error: 'Wrong password.' });
   }
-  if (!/^[^\s@]+@sskb\.com\.au$/.test(email)) {
-    return res.status(400).json({ error: 'Use your SSKB email.' });
-  }
-  const { data: prev } = await supabase.from('strata_crystal_codes').select('sent_at').eq('email', email).maybeSingle();
-  if (prev && Date.now() - new Date(prev.sent_at).getTime() < 60000) {
-    return res.status(429).json({ error: 'Hang on a minute, then try again.' });
-  }
-  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-  const { error } = await supabase.from('strata_crystal_codes').upsert({
-    email,
-    code_hash: crystalHash(email, code),
-    expires_at: new Date(Date.now() + 10 * 60000).toISOString(),
-    attempts: 0,
-    sent_at: new Date().toISOString(),
-  });
-  if (error) return res.status(500).json({ error: error.message });
-  try {
-    const nodemailer = require('nodemailer'); // loaded here so a missing install can't stop the whole site
-    const tx = nodemailer.createTransport({
-      service: 'gmail',
-      auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
-    });
-    await tx.sendMail({
-      from: `Crystal Springs CTS <${process.env.GMAIL_USER}>`,
-      to: email,
-      subject: `Your Crystal Springs code: ${code}`,
-      text: `Your code is ${code}. It lasts 10 minutes.`,
-    });
-  } catch (e) {
-    return res.status(500).json({ error: "Couldn't send the email." });
-  }
-  res.json({ ok: true });
-});
-
-app.post('/api/crystal/verify', async (req, res) => {
-  const email = String((req.body && req.body.email) || '').trim().toLowerCase();
-  const code = String((req.body && req.body.code) || '').trim();
-  if (!CRYSTAL_SECRET) return res.status(500).json({ error: 'Sign-in is not set up yet.' });
-  if (!/^[^\s@]+@sskb\.com\.au$/.test(email) || !/^\d{6}$/.test(code)) {
-    return res.status(400).json({ error: 'Check your code.' });
-  }
-  const { data: row } = await supabase.from('strata_crystal_codes').select('*').eq('email', email).maybeSingle();
-  if (!row || new Date(row.expires_at).getTime() < Date.now() || row.attempts >= 5) {
-    return res.status(400).json({ error: 'That code has expired. Get a new one.' });
-  }
-  if (crystalHash(email, code) !== row.code_hash) {
-    await supabase.from('strata_crystal_codes').update({ attempts: row.attempts + 1 }).eq('email', email);
-    return res.status(400).json({ error: 'Wrong code.' });
-  }
-  await supabase.from('strata_crystal_codes').delete().eq('email', email);
-  const payload = Buffer.from(JSON.stringify({ e: email, x: Date.now() + CRYSTAL_DAYS * 86400000 })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ n: name, x: now + CRYSTAL_DAYS * 86400000 })).toString('base64url');
   res.cookie(CRYSTAL_COOKIE, payload + '.' + crystalSign(payload), {
     httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax',
     maxAge: CRYSTAL_DAYS * 86400000, path: '/',
   });
-  res.json({ ok: true, name: crystalName(email) });
+  res.json({ ok: true, name });
 });
 
 app.get('/api/crystal/me', requireCrystal, (req, res) => res.json(req.crystalUser));
 app.post('/api/crystal/logout', (req, res) => { res.clearCookie(CRYSTAL_COOKIE, { path: '/' }); res.json({ ok: true }); });
-
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`QLD Strata Rankings running on port ${PORT}`));

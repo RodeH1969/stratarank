@@ -20,7 +20,6 @@
   .err { color: #fca5a5; font-size: 14px; min-height: 20px; margin: 8px 0 0; }
   .link { background: none; color: #94a3b8; font-weight: 400; font-size: 13px; padding: 8px 0 0; text-align: left; width: auto; }
   .hide { display: none; }
-  #code { letter-spacing: .4em; text-align: center; font-size: 22px; }
 </style>
 </head>
 <body>
@@ -29,15 +28,9 @@
 
   <div id="s-email">
     <p class="sub">SSKB staff only.</p>
-    <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@sskb.com.au" />
-    <button id="b-send">Send me a code</button>
-  </div>
-
-  <div id="s-code" class="hide">
-    <p class="sub" id="sent-to"></p>
-    <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" />
-    <button id="b-verify">Let me in</button>
-    <button class="link" id="b-back">Use a different email</button>
+    <input id="name" autocomplete="given-name" maxlength="30" placeholder="Your name" />
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Password" />
+    <button id="b-send">Come in</button>
   </div>
 
   <div id="s-in" class="hide">
@@ -49,7 +42,7 @@
 </div>
 <script>
 const $ = id => document.getElementById(id);
-const show = id => { for (const s of ['s-email','s-code','s-in']) $(s).classList.toggle('hide', s !== id); $('err').textContent = ''; };
+const show = id => { for (const s of ['s-email','s-in']) $(s).classList.toggle('hide', s !== id); $('err').textContent = ''; };
 async function post(url, body) {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
   const j = await r.json().catch(() => ({}));
@@ -58,22 +51,13 @@ async function post(url, body) {
 }
 function signedIn(name) { $('hi').textContent = 'G’day, ' + name + '.'; show('s-in'); }
 $('b-send').onclick = async () => {
-  const email = $('email').value.trim();
   $('b-send').disabled = true;
-  try { await post('/api/crystal/request-code', { email }); $('sent-to').textContent = 'Code sent to ' + email.toLowerCase() + '.'; show('s-code'); $('code').focus(); }
+  try { const j = await post('/api/crystal/login', { name: $('name').value, password: $('pw').value }); $('pw').value = ''; signedIn(j.name); }
   catch (e) { $('err').textContent = e.message; }
   $('b-send').disabled = false;
 };
-$('b-verify').onclick = async () => {
-  $('b-verify').disabled = true;
-  try { const j = await post('/api/crystal/verify', { email: $('email').value.trim(), code: $('code').value.trim() }); signedIn(j.name); }
-  catch (e) { $('err').textContent = e.message; }
-  $('b-verify').disabled = false;
-};
-$('b-back').onclick = () => show('s-email');
 $('b-out').onclick = async () => { await post('/api/crystal/logout'); show('s-email'); };
-$('email').addEventListener('keydown', e => { if (e.key === 'Enter') $('b-send').click(); });
-$('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('b-verify').click(); });
+$('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('b-send').click(); });
 fetch('/api/crystal/me').then(r => r.ok ? r.json() : null).then(u => { if (u) signedIn(u.name); });
 </script>
 </body>
