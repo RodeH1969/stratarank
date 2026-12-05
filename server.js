@@ -1356,5 +1356,67 @@ app.patch('/api/admin/drill/:id/logo', async (req, res) => {
   res.json({ id: data.id, logoUrl: data.logo_url || '' });
 });
 
+// ---------------------------------------------------------------------------
+// Crystal Springs CTS — staff-only. One shared password (CRYSTAL_PASSWORD, set
+// in Render) plus the person's name, then a signed 30-day cookie. Changing the
+// password signs everyone out. Every /api/crystal/* route except login uses
+// requireCrystal.
+// ---------------------------------------------------------------------------
+const crypto = require('crypto');
+const CRYSTAL_PASSWORD = process.env.CRYSTAL_PASSWORD || '';
+const CRYSTAL_COOKIE = 'crystal';
+const CRYSTAL_DAYS = 30;
+
+function crystalSign(v) {
+  return crypto.createHmac('sha256', 'crystal:' + CRYSTAL_PASSWORD).update(v).digest('base64url');
+}
+function crystalReadCookie(req) {
+  const m = /(?:^|;\s*)crystal=([^;]+)/.exec(req.headers.cookie || '');
+  if (!m || !CRYSTAL_PASSWORD) return null;
+  const [payload, sig] = decodeURIComponent(m[1]).split('.');
+  if (!payload || !sig) return null;
+  const good = crystalSign(payload);
+  if (sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  let p;
+  try { p = JSON.parse(Buffer.from(payload, 'base64url').toString()); } catch { return null; }
+  if (!p.n || !p.x || p.x < Date.now()) return null;
+  return { name: p.n };
+}
+function requireCrystal(req, res, next) {
+  const u = crystalReadCookie(req);
+  if (!u) return res.status(401).json({ error: 'Not signed in.' });
+  req.crystalUser = { name: u.name };
+  next();
+}
+const crystalTries = new Map(); // ip -> [timestamps]; 8 tries per 10 minutes
+
+app.get('/crystal', (req, res) => res.sendFile(path.join(__dirname, 'public', 'crystal.html')));
+
+app.post('/api/crystal/login', (req, res) => {
+  if (!CRYSTAL_PASSWORD) return res.status(500).json({ error: 'Sign-in is not set up yet.' });
+  const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?';
+  const now = Date.now();
+  const tries = (crystalTries.get(ip) || []).filter(t => now - t < 600000);
+  if (tries.length >= 8) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.' });
+  const name = String((req.body && req.body.name) || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+  const password = String((req.body && req.body.password) || '');
+  if (!name) return res.status(400).json({ error: 'Pop your name in.' });
+  const a = crypto.createHash('sha256').update(password).digest();
+  const b = crypto.createHash('sha256').update(CRYSTAL_PASSWORD).digest();
+  if (!crypto.timingSafeEqual(a, b)) {
+    tries.push(now); crystalTries.set(ip, tries);
+    return res.status(401).json({ error: 'Wrong password.' });
+  }
+  const payload = Buffer.from(JSON.stringify({ n: name, x: now + CRYSTAL_DAYS * 86400000 })).toString('base64url');
+  res.cookie(CRYSTAL_COOKIE, payload + '.' + crystalSign(payload), {
+    httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax',
+    maxAge: CRYSTAL_DAYS * 86400000, path: '/',
+  });
+  res.json({ ok: true, name });
+});
+
+app.get('/api/crystal/me', requireCrystal, (req, res) => res.json(req.crystalUser));
+app.post('/api/crystal/logout', (req, res) => { res.clearCookie(CRYSTAL_COOKIE, { path: '/' }); res.json({ ok: true }); });
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`QLD Strata Rankings running on port ${PORT}`));
