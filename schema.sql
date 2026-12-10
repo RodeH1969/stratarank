@@ -246,24 +246,3 @@ create table if not exists strata_settings (
 
 alter table strata_drill_sponsor add column if not exists website_url text;
 
--- Crystal Springs CTS daily play. One row per person per Brisbane day.
--- Answers are stored as [{ "c": 0-3 or null, "ms": time taken }, ...].
-create table if not exists strata_crystal_attempts (
-  id bigserial primary key,
-  day date not null,
-  name text not null,
-  name_key text not null,
-  quiz_id int not null,
-  watch_at timestamptz,
-  started_at timestamptz,
-  q_index int not null default 0,
-  q_shown_at timestamptz,
-  answers jsonb not null default '[]'::jsonb,
-  score int,
-  total_ms int,
-  finished_at timestamptz,
-  created_at timestamptz default now(),
-  unique (day, name_key)
-);
-create index if not exists idx_crystal_attempts_day on strata_crystal_attempts(day, score desc, total_ms);
-alter table strata_crystal_attempts enable row level security;

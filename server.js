@@ -1430,7 +1430,9 @@ const crystalQuizzes = require('./data/crystalQuizzes');
 const CQ_MS = 20000, CQ_GRACE = 1500;
 const cqToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
 const cqQuiz = () => crystalQuizzes.filter(q => q.launch <= cqToday()).sort((a, b) => (a.launch < b.launch ? 1 : -1))[0] || null;
-const cqTable = () => supabase.from('strata_crystal_attempts');
+// Crystal Springs CTS has its own separate Supabase project (not shared with anything else).
+const crystalDb = createClient(process.env.CRYSTAL_SUPABASE_URL || 'http://localhost', process.env.CRYSTAL_SUPABASE_KEY || 'missing');
+const cqTable = () => crystalDb.from('strata_crystal_attempts');
 const cqWrap = fn => async (req, res) => {
   try { await fn(req, res); }
   catch (e) { console.error('crystal:', e.message || e); res.status(500).json({ error: 'Something went wrong. Try again.' }); }
