@@ -6,58 +6,283 @@
 <meta name="robots" content="noindex" />
 <title>Crystal Springs CTS</title>
 <style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; background: #0f172a; color: #f1f5f9; font-family: ui-sans-serif, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; padding: 16px; }
-  .box { width: 100%; max-width: 380px; }
-  h1 { font-family: Georgia, "Times New Roman", serif; font-size: 28px; margin: 0 0 4px; letter-spacing: .01em; }
-  .sub { color: #94a3b8; font-size: 14px; margin: 0 0 24px; }
-  input, button { width: 100%; font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid #334155; }
-  input { background: #1e293b; color: #f1f5f9; margin-bottom: 10px; }
-  input:focus { outline: 2px solid #f59e0b; border-color: transparent; }
-  button { background: #f59e0b; color: #0f172a; border: 0; font-weight: 700; cursor: pointer; }
-  button:disabled { opacity: .6; cursor: default; }
-  .err { color: #fca5a5; font-size: 14px; min-height: 20px; margin: 8px 0 0; }
-  .link { background: none; color: #94a3b8; font-weight: 400; font-size: 13px; padding: 8px 0 0; text-align: left; width: auto; }
-  .hide { display: none; }
+  :root { --brick:#b5412a; --mortar:#e9cbb8; --sky1:#5ec3f5; --sky2:#bfe9fb; --yel:#FFD21F; --red:#e53935; --cream:#fff6e0; --ink:#111; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh; color: var(--ink);
+    font-family: "Trebuchet MS", "Arial Rounded MT Bold", ui-sans-serif, system-ui, sans-serif;
+    background-color: var(--brick);
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='80' height='40' fill='%23b5412a'/><g fill='none' stroke='%23e9cbb8' stroke-width='3'><path d='M0 1.5H80M0 21.5H80M0 41.5H80'/><path d='M20 1.5V21.5M60 1.5V21.5M0 21.5V41.5M40 21.5V41.5M80 21.5V41.5'/></g></svg>");
+  }
+  .sky { background: linear-gradient(var(--sky1), var(--sky2)); border-bottom: 5px solid var(--ink); padding: 18px 16px 14px; text-align: center; }
+  .title { margin: 0; font-family: Impact, "Arial Black", sans-serif; font-weight: 900; font-size: 34px; line-height: 1.05; letter-spacing: .02em; text-transform: uppercase; color: var(--yel);
+    -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 3px 4px 0 var(--ink); }
+  .tag { margin: 8px 0 0; font-weight: 800; font-size: 14px; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 18px 14px 40px; }
+  .card { background: var(--cream); border: 4px solid var(--ink); border-radius: 14px; box-shadow: 6px 6px 0 var(--ink); padding: 16px; margin-bottom: 18px; }
+  .card h2 { margin: 0 0 8px; font-family: Impact, "Arial Black", sans-serif; text-transform: uppercase; font-size: 22px; letter-spacing: .02em; }
+  .card p { margin: 0 0 10px; font-size: 16px; line-height: 1.4; }
+  input { width: 100%; font: inherit; font-size: 17px; padding: 12px; border: 4px solid var(--ink); border-radius: 10px; background: #fff; margin-bottom: 10px; }
+  input:focus { outline: 3px solid var(--yel); }
+  .btn { display: block; width: 100%; font: inherit; font-weight: 900; font-size: 19px; text-transform: uppercase; letter-spacing: .03em; padding: 14px; border: 4px solid var(--ink); border-radius: 12px; background: var(--yel); color: var(--ink); box-shadow: 0 6px 0 var(--ink); cursor: pointer; margin: 0 0 14px; }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
+  .btn.red { background: var(--red); color: #fff; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .opt { text-align: left; text-transform: none; font-size: 17px; background: #fff; letter-spacing: 0; line-height: 1.3; }
+  .opt b { display: inline-block; min-width: 26px; color: var(--red); }
+  .opt.sel { background: var(--yel); }
+  .err { color: #fff; background: var(--red); border: 3px solid var(--ink); border-radius: 10px; padding: 8px 10px; font-weight: 700; margin: 0 0 14px; }
+  .link { background: none; border: 0; color: #fff; font: inherit; font-weight: 700; text-decoration: underline; padding: 6px 0; cursor: pointer; text-shadow: 1px 1px 0 var(--ink); }
+  .hide { display: none !important; }
+  .vid { position: relative; border: 4px solid var(--ink); border-radius: 12px; overflow: hidden; background: #000; box-shadow: 6px 6px 0 var(--ink); margin-bottom: 18px; }
+  .vid video { display: block; width: 100%; }
+  .vid .over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); color: #fff; font-weight: 900; font-size: 22px; text-transform: uppercase; cursor: pointer; text-align: center; padding: 12px; }
+  .bar { height: 22px; background: #fff; border: 4px solid var(--ink); border-radius: 12px; overflow: hidden; margin-bottom: 14px; }
+  .bar i { display: block; height: 100%; width: 100%; background: #43a047; }
+  .bar i.low { background: var(--red); }
+  .count { display: flex; justify-content: space-between; align-items: center; color: #fff; font-weight: 900; text-shadow: 2px 2px 0 var(--ink); margin: 0 2px 8px; font-size: 18px; }
+  .scn { font-size: 15px !important; }
+  canvas { width: 100%; height: auto; border: 4px solid var(--ink); border-radius: 10px; box-shadow: 6px 6px 0 var(--ink); background: #fff; margin-bottom: 18px; display: block; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 2px dashed #c9b88f; font-size: 16px; }
+  .row:last-child { border: 0; }
+  .row .rk { width: 28px; font-weight: 900; }
+  .row .nm { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .sc { font-weight: 900; }
+  .row .tm { width: 52px; text-align: right; color: #555; font-size: 14px; }
+  .row.me { background: var(--yel); border-radius: 8px; border-bottom-color: transparent; }
 </style>
 </head>
 <body>
-<div class="box">
-  <h1>Crystal Springs CTS</h1>
+<div class="sky">
+  <h1 class="title">Crystal Springs CTS</h1>
+  <p class="tag" id="tag">SSKB staff only</p>
+</div>
+<div class="wrap">
+  <p class="err hide" id="err"></p>
 
-  <div id="s-email">
-    <p class="sub">SSKB staff only.</p>
-    <input id="name" autocomplete="given-name" maxlength="30" placeholder="Your name" />
-    <input id="pw" type="password" autocomplete="current-password" placeholder="Password" />
-    <button id="b-send">Come in</button>
+  <div id="s-login">
+    <div class="card">
+      <h2>Come on in</h2>
+      <input id="name" autocomplete="given-name" maxlength="30" placeholder="Your name" />
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Password" />
+    </div>
+    <button class="btn" id="b-login">Come in</button>
   </div>
 
-  <div id="s-in" class="hide">
-    <p class="sub" id="hi"></p>
+  <div id="s-home" class="hide">
+    <div class="card">
+      <h2 id="hi"></h2>
+      <p id="home-p"></p>
+    </div>
+    <button class="btn red" id="b-go"></button>
     <button class="link" id="b-out">Sign out</button>
   </div>
 
-  <p class="err" id="err"></p>
+  <div id="s-video" class="hide">
+    <div class="vid">
+      <video id="v" playsinline webkit-playsinline preload="auto" disablePictureInPicture controlsList="nodownload noplaybackrate noremoteplayback"></video>
+      <div class="over hide" id="v-over">Tap to keep watching</div>
+    </div>
+  </div>
+
+  <div id="s-scn" class="hide">
+    <div class="card"><h2>The scenario</h2><p id="scn-t"></p></div>
+    <p class="count" style="justify-content:center">5 questions. 20 seconds each.</p>
+    <button class="btn red" id="b-q1">Start question 1</button>
+  </div>
+
+  <div id="s-q" class="hide">
+    <div class="count"><span id="q-n"></span><span id="q-s"></span></div>
+    <div class="bar"><i id="q-bar"></i></div>
+    <div class="card"><p class="scn" id="q-scn"></p></div>
+    <div class="card"><h2 id="q-q" style="text-transform:none;font-family:inherit;font-size:19px"></h2></div>
+    <div id="q-opts"></div>
+  </div>
+
+  <div id="s-res" class="hide">
+    <canvas id="cert" width="1000" height="700"></canvas>
+    <button class="btn red" id="b-save">Save certificate</button>
+    <button class="btn hide" id="b-share">Share certificate</button>
+    <div class="card"><h2>Leaderboard</h2><div id="board"></div></div>
+    <p class="count" style="justify-content:center">Back tomorrow for the next episode.</p>
+    <button class="link" id="b-out2">Sign out</button>
+  </div>
 </div>
+
 <script>
 const $ = id => document.getElementById(id);
-const show = id => { for (const s of ['s-email','s-in']) $(s).classList.toggle('hide', s !== id); $('err').textContent = ''; };
-async function post(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+const SCREENS = ['s-login', 's-home', 's-video', 's-scn', 's-q', 's-res'];
+const show = id => { SCREENS.forEach(s => $(s).classList.toggle('hide', s !== id)); $('err').classList.add('hide'); window.scrollTo(0, 0); };
+const err = m => { $('err').textContent = m; $('err').classList.remove('hide'); window.scrollTo(0, 0); };
+async function api(url, body) {
+  const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+  if (!r.ok) { const e = new Error(j.error || 'Something went wrong.'); e.status = r.status; throw e; }
   return j;
 }
-function signedIn(name) { $('hi').textContent = 'G’day, ' + name + '.'; show('s-in'); }
-$('b-send').onclick = async () => {
-  $('b-send').disabled = true;
-  try { const j = await post('/api/crystal/login', { name: $('name').value, password: $('pw').value }); $('pw').value = ''; signedIn(j.name); }
-  catch (e) { $('err').textContent = e.message; }
-  $('b-send').disabled = false;
+let me = '', today = null;
+
+async function home() {
+  today = await api('/api/crystal/today');
+  if (!today.quiz) { $('hi').textContent = 'G’day, ' + me; $('home-p').textContent = 'Nothing on today. Back soon.'; $('b-go').classList.add('hide'); return show('s-home'); }
+  if (today.state === 'done') return results();
+  $('b-go').classList.remove('hide');
+  $('hi').textContent = 'G’day, ' + me;
+  if (today.state === 'playing') { $('home-p').textContent = 'You’re part way through today’s quiz. The clock is still running on your current question.'; $('b-go').textContent = 'Carry on'; }
+  else { $('home-p').textContent = 'Today’s episode is ready. Watch it all the way through, then the quiz starts straight away. One go per day.'; $('b-go').textContent = 'Watch today’s episode'; }
+  show('s-home');
+}
+
+$('b-go').onclick = async () => {
+  $('b-go').disabled = true;
+  try {
+    if (today.state === 'playing') { await question(); }
+    else { await api('/api/crystal/watch', {}); playVideo(); }
+  } catch (e) { err(e.message); }
+  $('b-go').disabled = false;
 };
-$('b-out').onclick = async () => { await post('/api/crystal/logout'); show('s-email'); };
-$('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('b-send').click(); });
+
+// ---- Video: no controls, no skipping ----
+function playVideo() {
+  const v = $('v'); let last = 0, ended = false;
+  show('s-video');
+  v.src = '/api/crystal/video';
+  v.controls = false; v.playbackRate = 1;
+  v.onseeking = () => { if (v.currentTime > last + 0.7) v.currentTime = last; };
+  v.ontimeupdate = () => { if (!v.seeking && v.currentTime >= last) last = v.currentTime; };
+  v.onratechange = () => { if (v.playbackRate !== 1) v.playbackRate = 1; };
+  v.onpause = () => { if (!ended) $('v-over').classList.remove('hide'); };
+  v.onplay = () => $('v-over').classList.add('hide');
+  $('v-over').onclick = () => v.play();
+  v.oncontextmenu = e => e.preventDefault();
+  v.onended = async () => {
+    ended = true;
+    try { await api('/api/crystal/start', {}); scenario(); }
+    catch (e) { err(e.message); ended = false; }
+  };
+  v.play().catch(() => $('v-over').classList.remove('hide'));
+}
+
+async function scenario() {
+  const q = await api('/api/crystal/peek-scenario');
+  $('scn-t').textContent = q.scenario;
+  show('s-scn');
+}
+$('b-q1').onclick = async () => { try { await question(); } catch (e) { err(e.message); } };
+
+// ---- Questions ----
+let timer = null, current = null;
+async function question() {
+  const q = await api('/api/crystal/question');
+  if (q.done) return results();
+  current = q;
+  $('q-n').textContent = 'Question ' + (q.index + 1) + ' of ' + q.total;
+  $('q-scn').textContent = q.scenario;
+  $('q-q').textContent = q.q;
+  const box = $('q-opts'); box.innerHTML = '';
+  q.options.forEach((t, i) => {
+    const b = document.createElement('button');
+    b.className = 'btn opt'; b.innerHTML = '<b>' + 'ABCD'[i] + ')</b> ';
+    b.appendChild(document.createTextNode(t));
+    b.onclick = () => submit(i, b);
+    box.appendChild(b);
+  });
+  show('s-q');
+  const end = performance.now() + q.remainingMs;
+  clearInterval(timer);
+  const tick = () => {
+    const left = Math.max(0, end - performance.now());
+    $('q-bar').style.width = (left / 200) + '%';
+    $('q-bar').classList.toggle('low', left < 6000);
+    $('q-s').textContent = Math.ceil(left / 1000) + 's';
+    if (left <= 0) { clearInterval(timer); submit(-1, null); }
+  };
+  tick(); timer = setInterval(tick, 100);
+}
+let sending = false;
+async function submit(choice, btn) {
+  if (sending) return; sending = true; clearInterval(timer);
+  document.querySelectorAll('#q-opts .btn').forEach(b => b.disabled = true);
+  if (btn) btn.classList.add('sel');
+  try {
+    const r = await api('/api/crystal/answer', { index: current.index, choice });
+    sending = false;
+    if (r.done) return results();
+    await question();
+  } catch (e) { sending = false; err(e.message); try { await question(); } catch (_) {} }
+}
+
+// ---- Results, certificate, leaderboard ----
+async function results() {
+  const r = await api('/api/crystal/result');
+  const fmt = ms => (ms / 1000).toFixed(1) + 's';
+  const box = $('board'); box.innerHTML = '';
+  r.board.forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'row' + (p.me ? ' me' : '');
+    d.innerHTML = '<span class="rk">' + (i + 1) + '</span><span class="nm"></span><span class="sc">' + p.score + '/5</span><span class="tm">' + fmt(p.totalMs) + '</span>';
+    d.querySelector('.nm').textContent = p.name;
+    box.appendChild(d);
+  });
+  drawCert(r);
+  show('s-res');
+}
+function drawCert(r) {
+  const c = $('cert'), x = c.getContext('2d'), W = 1000, H = 700;
+  // brick border
+  x.fillStyle = '#b5412a'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#e9cbb8'; x.lineWidth = 4;
+  for (let y = 0; y <= H; y += 40) { x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); }
+  for (let row = 0, y = 0; y < H; y += 40, row++) for (let bx = (row % 2 ? 40 : 0); bx <= W; bx += 80) { x.beginPath(); x.moveTo(bx, y); x.lineTo(bx, y + 40); x.stroke(); }
+  // sky panel
+  const g = x.createLinearGradient(0, 40, 0, H - 40); g.addColorStop(0, '#5ec3f5'); g.addColorStop(1, '#d8f2fd');
+  x.fillStyle = g; x.fillRect(50, 50, W - 100, H - 100);
+  x.lineWidth = 8; x.strokeStyle = '#111'; x.strokeRect(50, 50, W - 100, H - 100);
+  const outlined = (t, px, y, size, fill) => {
+    x.font = '900 ' + size + 'px Impact, "Arial Black", sans-serif'; x.textAlign = 'center'; x.lineJoin = 'round';
+    x.fillStyle = '#111'; x.fillText(t, px + 4, y + 5);
+    x.lineWidth = size / 9; x.strokeStyle = '#111'; x.strokeText(t, px, y);
+    x.fillStyle = fill; x.fillText(t, px, y);
+  };
+  outlined('CRYSTAL SPRINGS CTS', W / 2, 150, 64, '#FFD21F');
+  x.fillStyle = '#111'; x.textAlign = 'center';
+  x.font = '800 30px "Trebuchet MS", Arial, sans-serif';
+  x.fillText('CERTIFICATE OF PARTICIPATION', W / 2, 205);
+  x.font = '600 26px "Trebuchet MS", Arial, sans-serif'; x.fillText('This certifies that', W / 2, 270);
+  let size = 78; x.font = '900 ' + size + 'px Impact, "Arial Black", sans-serif';
+  while (x.measureText(r.name).width > W - 200 && size > 30) { size -= 4; x.font = '900 ' + size + 'px Impact, "Arial Black", sans-serif'; }
+  outlined(r.name, W / 2, 360, size, '#fff');
+  x.fillStyle = '#111'; x.font = '600 26px "Trebuchet MS", Arial, sans-serif';
+  x.fillText('completed today’s quiz and scored', W / 2, 425);
+  outlined(r.score + ' / ' + r.total, W / 2, 520, 100, '#e53935');
+  const d = new Date(r.day + 'T12:00:00');
+  x.fillStyle = '#111'; x.font = '700 26px "Trebuchet MS", Arial, sans-serif';
+  x.fillText(d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), W / 2, 590);
+  x.font = '600 20px "Trebuchet MS", Arial, sans-serif'; x.fillText('SSKB staff only', W / 2, 628);
+}
+function certBlob() { return new Promise(res => $('cert').toBlob(res, 'image/png')); }
+$('b-save').onclick = async () => {
+  const b = await certBlob(), a = document.createElement('a');
+  a.href = URL.createObjectURL(b); a.download = 'Crystal Springs CTS certificate.png';
+  document.body.appendChild(a); a.click(); a.remove();
+};
+$('b-share').onclick = async () => {
+  const b = await certBlob(), f = new File([b], 'Crystal Springs CTS certificate.png', { type: 'image/png' });
+  try { await navigator.share({ files: [f], title: 'Crystal Springs CTS' }); } catch (_) {}
+};
+try { const f = new File([''], 'a.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) $('b-share').classList.remove('hide'); } catch (_) {}
+
+// ---- Login / out ----
+async function signedIn(name) { me = name; try { await home(); } catch (e) { show('s-login'); err(e.message); } }
+$('b-login').onclick = async () => {
+  $('b-login').disabled = true;
+  try { const j = await api('/api/crystal/login', { name: $('name').value, password: $('pw').value }); $('pw').value = ''; await signedIn(j.name); }
+  catch (e) { err(e.message); }
+  $('b-login').disabled = false;
+};
+$('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('b-login').click(); });
+const out = async () => { try { await api('/api/crystal/logout', {}); } catch (_) {} location.reload(); };
+$('b-out').onclick = out; $('b-out2').onclick = out;
 fetch('/api/crystal/me').then(r => r.ok ? r.json() : null).then(u => { if (u) signedIn(u.name); });
 </script>
 </body>

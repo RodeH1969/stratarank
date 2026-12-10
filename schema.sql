@@ -245,3 +245,4 @@ create table if not exists strata_settings (
 );
 
 alter table strata_drill_sponsor add column if not exists website_url text;
+

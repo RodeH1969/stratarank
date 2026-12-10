@@ -1418,5 +1418,137 @@ app.post('/api/crystal/login', (req, res) => {
 app.get('/api/crystal/me', requireCrystal, (req, res) => res.json(req.crystalUser));
 app.post('/api/crystal/logout', (req, res) => { res.clearCookie(CRYSTAL_COOKIE, { path: '/' }); res.json({ ok: true }); });
 
+
+// ---------------------------------------------------------------------------
+// Crystal Springs CTS — daily play. Episode video, scenario, 5 timed
+// multiple-choice questions (20s each, timed by the server), score,
+// certificate, leaderboard. One go per name per Brisbane day. No right/wrong
+// feedback is ever sent back during the quiz. Answers live in
+// data/crystalQuizzes.js and never leave the server.
+// ---------------------------------------------------------------------------
+const crystalQuizzes = require('./data/crystalQuizzes');
+const CQ_MS = 20000, CQ_GRACE = 1500;
+const cqToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
+const cqQuiz = () => crystalQuizzes.filter(q => q.launch <= cqToday()).sort((a, b) => (a.launch < b.launch ? 1 : -1))[0] || null;
+// Crystal Springs CTS has its own separate Supabase project (not shared with anything else).
+const crystalDb = createClient(process.env.CRYSTAL_SUPABASE_URL || 'http://localhost', process.env.CRYSTAL_SUPABASE_KEY || 'missing');
+const cqTable = () => crystalDb.from('strata_crystal_attempts');
+const cqWrap = fn => async (req, res) => {
+  try { await fn(req, res); }
+  catch (e) { console.error('crystal:', e.message || e); res.status(500).json({ error: 'Something went wrong. Try again.' }); }
+};
+async function cqAttempt(req) {
+  const { data, error } = await cqTable().select('*').eq('day', cqToday()).eq('name_key', req.crystalUser.name.toLowerCase()).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+async function cqSave(id, patch) {
+  const { error } = await cqTable().update(patch).eq('id', id);
+  if (error) throw error;
+}
+// Questions whose time ran out while the player was away count as wrong.
+async function cqExpire(att, quiz) {
+  const now = Date.now();
+  let changed = false;
+  while (att.q_index < quiz.questions.length && att.q_shown_at && now - new Date(att.q_shown_at).getTime() > CQ_MS + CQ_GRACE) {
+    att.answers = att.answers.concat([{ c: null, ms: CQ_MS }]);
+    att.q_index += 1; att.q_shown_at = null; changed = true;
+  }
+  if (att.q_index >= quiz.questions.length && !att.finished_at) await cqFinish(att, quiz);
+  else if (changed) await cqSave(att.id, { answers: att.answers, q_index: att.q_index, q_shown_at: att.q_shown_at });
+}
+async function cqFinish(att, quiz) {
+  att.score = att.answers.reduce((n, a, i) => n + (a.c === quiz.questions[i].correct ? 1 : 0), 0);
+  att.total_ms = att.answers.reduce((n, a) => n + (a.ms || 0), 0);
+  att.finished_at = new Date().toISOString();
+  await cqSave(att.id, { answers: att.answers, q_index: att.q_index, q_shown_at: null, score: att.score, total_ms: att.total_ms, finished_at: att.finished_at });
+}
+
+app.get('/api/crystal/today', requireCrystal, cqWrap(async (req, res) => {
+  const quiz = cqQuiz();
+  if (!quiz) return res.json({ quiz: false });
+  const att = await cqAttempt(req);
+  const state = !att ? 'new' : att.finished_at ? 'done' : att.started_at ? 'playing' : 'new';
+  res.json({ quiz: true, state, videoSeconds: quiz.videoSeconds });
+}));
+
+app.get('/api/crystal/video', requireCrystal, cqWrap(async (req, res) => {
+  const quiz = cqQuiz();
+  const att = quiz && await cqAttempt(req);
+  if (!quiz || !att || !att.watch_at || att.finished_at) return res.status(403).json({ error: 'Not now.' });
+  res.sendFile(path.join(__dirname, 'data', 'crystal', quiz.video));
+}));
+
+app.post('/api/crystal/watch', requireCrystal, cqWrap(async (req, res) => {
+  const quiz = cqQuiz();
+  if (!quiz) return res.status(404).json({ error: 'Nothing on today.' });
+  let att = await cqAttempt(req);
+  if (att && att.finished_at) return res.status(409).json({ error: 'You’ve had your go today. Back tomorrow.' });
+  if (att && att.started_at) return res.json({ ok: true, resume: true });
+  if (att) await cqSave(att.id, { watch_at: new Date().toISOString() });
+  else {
+    const { error } = await cqTable().insert({ day: cqToday(), name: req.crystalUser.name, name_key: req.crystalUser.name.toLowerCase(), quiz_id: quiz.id, watch_at: new Date().toISOString() });
+    if (error) throw error;
+  }
+  res.json({ ok: true });
+}));
+
+app.post('/api/crystal/start', requireCrystal, cqWrap(async (req, res) => {
+  const quiz = cqQuiz();
+  const att = quiz && await cqAttempt(req);
+  if (!att || att.finished_at) return res.status(409).json({ error: 'Not now.' });
+  if (att.started_at) return res.json({ ok: true });
+  if (!att.watch_at || Date.now() - new Date(att.watch_at).getTime() < (quiz.videoSeconds - 4) * 1000) return res.status(400).json({ error: 'Watch the whole episode first.' });
+  await cqSave(att.id, { started_at: new Date().toISOString(), q_index: 0, q_shown_at: null });
+  res.json({ ok: true });
+}));
+
+app.get('/api/crystal/peek-scenario', requireCrystal, cqWrap(async (req, res) => {
+  const quiz = cqQuiz();
+  const att = quiz && await cqAttempt(req);
+  if (!att || !att.started_at || att.finished_at) return res.status(409).json({ error: 'Not now.' });
+  res.json({ scenario: quiz.scenario });
+}));
+
+app.get('/api/crystal/question', requireCrystal, cqWrap(async (req, res) => {
+  const quiz = cqQuiz();
+  const att = quiz && await cqAttempt(req);
+  if (!att || !att.started_at) return res.status(409).json({ error: 'Not now.' });
+  await cqExpire(att, quiz);
+  if (att.finished_at) return res.json({ done: true });
+  if (!att.q_shown_at) { att.q_shown_at = new Date().toISOString(); await cqSave(att.id, { q_shown_at: att.q_shown_at }); }
+  const q = quiz.questions[att.q_index];
+  const remaining = Math.max(0, CQ_MS - (Date.now() - new Date(att.q_shown_at).getTime()));
+  res.json({ done: false, index: att.q_index, total: quiz.questions.length, scenario: quiz.scenario, q: q.q, options: q.options, remainingMs: remaining });
+}));
+
+app.post('/api/crystal/answer', requireCrystal, cqWrap(async (req, res) => {
+  const quiz = cqQuiz();
+  const att = quiz && await cqAttempt(req);
+  if (!att || !att.started_at || att.finished_at) return res.status(409).json({ error: 'Not now.' });
+  await cqExpire(att, quiz);
+  if (att.finished_at) return res.json({ done: true });
+  if (!att.q_shown_at || Number(req.body && req.body.index) !== att.q_index) return res.status(409).json({ error: 'Out of step.' });
+  const elapsed = Date.now() - new Date(att.q_shown_at).getTime();
+  const c = Number(req.body.choice);
+  const valid = Number.isInteger(c) && c >= 0 && c <= 3 && elapsed <= CQ_MS + CQ_GRACE;
+  att.answers = att.answers.concat([{ c: valid ? c : null, ms: Math.min(elapsed, CQ_MS) }]);
+  att.q_index += 1; att.q_shown_at = null;
+  if (att.q_index >= quiz.questions.length) { await cqFinish(att, quiz); return res.json({ done: true }); }
+  await cqSave(att.id, { answers: att.answers, q_index: att.q_index, q_shown_at: null });
+  res.json({ done: false });
+}));
+
+app.get('/api/crystal/result', requireCrystal, cqWrap(async (req, res) => {
+  const att = await cqAttempt(req);
+  if (!att || !att.finished_at) return res.status(409).json({ error: 'Finish the quiz first.' });
+  const { data, error } = await cqTable().select('name,score,total_ms').eq('day', att.day).not('finished_at', 'is', null)
+    .order('score', { ascending: false }).order('total_ms', { ascending: true }).limit(100);
+  if (error) throw error;
+  const me = req.crystalUser.name.toLowerCase();
+  res.json({ name: att.name, day: att.day, score: att.score, total: 5, totalMs: att.total_ms,
+    board: data.map(r => ({ name: r.name, score: r.score, totalMs: r.total_ms, me: r.name.toLowerCase() === me })) });
+}));
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`QLD Strata Rankings running on port ${PORT}`));
